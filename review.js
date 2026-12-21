@@ -8,6 +8,19 @@
   function write(key,value){memory.set(key,value);try{localStorage.setItem(key,JSON.stringify(value));}catch(_){persistent=false;}}
   function validProfile(p){return p&&typeof p.id==="string"&&typeof p.name==="string"&&p.name.trim().length>0&&p.name.length<=60&&genders.includes(p.gender);}
   function storageKey(){return prefix+":"+data.batch+":"+profile.id;}
+  function reviewerOrder(source,id,batch){
+    let seed=2166136261;
+    for(const ch of batch+"\0"+id){seed=Math.imul(seed^ch.codePointAt(0),16777619)>>>0;}
+    function random(){
+      seed=(seed+0x6D2B79F5)>>>0;
+      let value=Math.imul(seed^(seed>>>15),1|seed);
+      value^=value+Math.imul(value^(value>>>7),61|value);
+      return ((value^(value>>>14))>>>0)/4294967296;
+    }
+    const ordered=source.slice();
+    for(let i=ordered.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[ordered[i],ordered[j]]=[ordered[j],ordered[i]];}
+    return ordered;
+  }
   function status(text,error=false){$("save-status").textContent=text;$("save-status").dataset.error=String(error);}
   function save(){write(storageKey(),{profile,votes,current});status(persistent?"已保存到本机浏览器，可导出CSV。":"当前浏览器无法持久保存，请导出CSV留存。");}
   async function load(){
@@ -26,7 +39,8 @@
   function showLogin(){for(const id of ["review-header","review-main","review-footer"])$(id).hidden=true;$("login-panel").hidden=false;}
   function cleanVotes(value){const out={};if(!value||typeof value!=="object"||Array.isArray(value))return out;for(const c of cases){const v=value[c.id];if(v&&["A","B","tie","uncertain"].includes(v.choice))out[c.id]={choice:v.choice,note:String(v.note||""),updated_at:String(v.updated_at||"")};}return out;}
   function activate(p){
-    profile=p;const saved=read(storageKey(),{});votes=cleanVotes(saved.votes);
+    profile=p;cases=reviewerOrder(data.cases,profile.id,data.batch);
+    const saved=read(storageKey(),{});votes=cleanVotes(saved.votes);
     current=cases.some(c=>c.id===saved.current)?saved.current:cases[0].id;filtered=cases.slice();
     $("search").value="";$("state").value="all";$("reviewer-label").textContent="当前评审："+profile.name+" · "+profile.gender;
     write(prefix+":active",profile);$("login-panel").hidden=true;
